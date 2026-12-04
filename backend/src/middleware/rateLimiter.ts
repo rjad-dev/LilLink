@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env";
 import { redis } from "../redis/client";
+import { ErrorCode, sendError } from "../utils/response";
 
 type RateLimiterOptions = {
   windowSeconds?: number;
@@ -27,7 +28,7 @@ export function rateLimiter(options: RateLimiterOptions = {}) {
       if (current > maxRequests) {
         const ttl = await redis.ttl(key);
         res.setHeader("Retry-After", ttl > 0 ? ttl : windowSeconds);
-        res.status(429).json({ error: "Too many requests" });
+        sendError(res, "Too many requests", ErrorCode.TOO_MANY_REQUESTS);
         return;
       }
 

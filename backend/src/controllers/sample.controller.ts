@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { getSampleMessage } from "../services/sample.service";
+import { sendSuccess } from "../utils/response";
 
 export function getSample(_req: Request, res: Response) {
-  res.status(200).json(getSampleMessage());
+  sendSuccess(res, getSampleMessage());
 }
