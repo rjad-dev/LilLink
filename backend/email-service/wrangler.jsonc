@@ -1,0 +1,19 @@
+/**
+ * For more details on how to configure Wrangler, refer to:
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "email-service",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"observability": {
+		"enabled": true,
+	},
+	"upload_source_maps": true,
+	"send_email": [{ "name": "EMAIL" }],
+	"vars": {
+		"EMAIL_FROM": "Lillink-mail@rajeshadhikari1.com.np",
+		"EMAIL_FROM_NAME": "LilLink",
+	},
+}

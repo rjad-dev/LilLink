@@ -1,0 +1,2 @@
+# Copy to .dev.vars. Must match EMAIL_SERVICE_SECRET in backend/.env
+EMAIL_SERVICE_SECRET=

@@ -18,12 +18,9 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
   JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET must be at least 32 characters"),
 
-  // Without these, development logs magic links instead of emailing them.
-  CLOUDFLARE_ACCOUNT_ID: optional(z.string()),
-  CLOUDFLARE_API_TOKEN: optional(z.string()),
-  // A plain address on a domain onboarded to Cloudflare Email Sending.
-  EMAIL_FROM: optional(z.string().email("EMAIL_FROM must be a plain email address")),
-  EMAIL_FROM_NAME: z.string().default("LilLink"),
+  // The email-service Worker. Without these, development logs magic links instead.
+  EMAIL_SERVICE_URL: optional(z.string().url()),
+  EMAIL_SERVICE_SECRET: optional(z.string().min(32, "EMAIL_SERVICE_SECRET must be at least 32 characters")),
 
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().default(60),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(100),
