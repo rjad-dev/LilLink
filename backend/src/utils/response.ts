@@ -1,4 +1,4 @@
-import type { Response } from "express";
+import express from "express";
 
 export enum ErrorCode {
   BAD_REQUEST = "BAD_REQUEST",
@@ -18,10 +18,31 @@ const ERROR_STATUS_MAP: Record<ErrorCode, number> = {
   [ErrorCode.INTERNAL_SERVER_ERROR]: 500,
 };
 
-export function sendSuccess<T>(res: Response, data: T, statusCode = 200) {
-  res.status(statusCode).json({ success: true, data, error: null });
+// Throw this to answer with an error; errorHandler turns it into the response.
+export class BackendError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+
+  constructor({ code, message }: { code: ErrorCode; message: string }) {
+    super(message);
+    this.code = code;
+    this.status = ERROR_STATUS_MAP[code];
+  }
 }
 
-export function sendError(res: Response, message: string, code: ErrorCode = ErrorCode.INTERNAL_SERVER_ERROR) {
-  res.status(ERROR_STATUS_MAP[code]).json({ success: false, data: null, error: { code, message } });
+type SuccessParams<T> = { message: string; data: T; statusCode?: number };
+
+declare global {
+  namespace Express {
+    interface Response {
+      success<T>(params: SuccessParams<T>): void;
+    }
+  }
 }
+
+express.response.success = function <T>(
+  this: express.Response,
+  { message, data, statusCode = 200 }: SuccessParams<T>,
+) {
+  this.status(statusCode).json({ success: true, message, data, error: null });
+};

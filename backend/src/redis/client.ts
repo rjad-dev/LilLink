@@ -6,4 +6,4 @@ export const redis = new Redis(env.REDIS_URL, {
   maxRetriesPerRequest: null,
 });
 
-redis.on("error", (err) => logger.error("Redis connection error", { error: err.message }));
+redis.on("error", (err) => logger.error({ message: "Redis connection error", meta: { error: err.message } }));

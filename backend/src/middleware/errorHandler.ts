@@ -1,13 +1,21 @@
 import type { NextFunction, Request, Response } from "express";
 import { logger } from "../utils/logger";
-import { ErrorCode, sendError } from "../utils/response";
+import { BackendError, ErrorCode } from "../utils/response";
 
-export function notFoundHandler(req: Request, res: Response) {
-  sendError(res, "Not found", ErrorCode.NOT_FOUND);
+export function notFoundHandler() {
+  throw new BackendError({ code: ErrorCode.NOT_FOUND, message: "Not found" });
 }
 
-export function errorHandler(err: unknown, req: Request, res: Response, next: NextFunction) {
-  const message = err instanceof Error ? err.message : "Internal server error";
-  logger.error("Unhandled request error", { message, path: req.path });
-  sendError(res, "Internal server error", ErrorCode.INTERNAL_SERVER_ERROR);
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
+  let error = err;
+
+  // Anything that is not an BackendError is unexpected: log it and keep its details private.
+  if (!(error instanceof BackendError)) {
+    const message = err instanceof Error ? err.message : "Internal server error";
+    logger.error({ message: "Unhandled request error", meta: { message, path: req.path } });
+    error = new BackendError({ code: ErrorCode.INTERNAL_SERVER_ERROR, message: "Internal server error" });
+  }
+
+  const { status, code, message } = error as BackendError;
+  res.status(status).json({ success: false, data: null, error: { code, message } });
 }

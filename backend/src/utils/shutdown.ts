@@ -6,17 +6,17 @@ import { logger } from "./logger";
 // Must stay below the 5s that tsx watch waits before force-killing.
 const SHUTDOWN_TIMEOUT_MS = 3000;
 
-export function registerShutdownHandler(server: Server) {
+export function registerShutdownHandler({ server }: { server: Server }) {
   let shuttingDown = false;
 
   async function shutdown(signal: NodeJS.Signals) {
     // The same signal can arrive more than once (terminal and npm both send it).
     if (shuttingDown) return;
     shuttingDown = true;
-    logger.info("Shutting down", { signal });
+    logger.info({ message: "Shutting down", meta: { signal } });
 
     setTimeout(() => {
-      logger.error("Shutdown timed out, forcing exit");
+      logger.error({ message: "Shutdown timed out, forcing exit" });
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
 
@@ -28,7 +28,7 @@ export function registerShutdownHandler(server: Server) {
       await Promise.all([pool.end(), redis.quit()]);
       process.exit(0);
     } catch (err) {
-      logger.error("Shutdown failed", { error: err instanceof Error ? err.message : String(err) });
+      logger.error({ message: "Shutdown failed", meta: { error: err instanceof Error ? err.message : String(err) } });
       process.exit(1);
     }
   }

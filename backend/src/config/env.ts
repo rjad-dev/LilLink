@@ -1,6 +1,10 @@
 import "dotenv/config";
 import { z } from "zod";
 
+// A blank line in .env counts as unset.
+const optional = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((value) => value || undefined, schema.optional());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().default(3000),
@@ -14,9 +18,12 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
   JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET must be at least 32 characters"),
 
-  // Without a key, development logs magic links instead of emailing them.
-  RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default("LilLink <onboarding@resend.dev>"),
+  // Without these, development logs magic links instead of emailing them.
+  CLOUDFLARE_ACCOUNT_ID: optional(z.string()),
+  CLOUDFLARE_API_TOKEN: optional(z.string()),
+  // A plain address on a domain onboarded to Cloudflare Email Sending.
+  EMAIL_FROM: optional(z.string().email("EMAIL_FROM must be a plain email address")),
+  EMAIL_FROM_NAME: z.string().default("LilLink"),
 
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().default(60),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(100),

@@ -1,6 +1,8 @@
 type LogLevel = "info" | "warn" | "error";
 
-function log(level: LogLevel, message: string, meta?: Record<string, unknown>) {
+type LogParams = { message: string; meta?: Record<string, unknown> };
+
+function log({ level, message, meta }: LogParams & { level: LogLevel }) {
   const entry = {
     level,
     message,
@@ -15,7 +17,7 @@ function log(level: LogLevel, message: string, meta?: Record<string, unknown>) {
 }
 
 export const logger = {
-  info: (message: string, meta?: Record<string, unknown>) => log("info", message, meta),
-  warn: (message: string, meta?: Record<string, unknown>) => log("warn", message, meta),
-  error: (message: string, meta?: Record<string, unknown>) => log("error", message, meta),
+  info: (params: LogParams) => log({ level: "info", ...params }),
+  warn: (params: LogParams) => log({ level: "warn", ...params }),
+  error: (params: LogParams) => log({ level: "error", ...params }),
 };

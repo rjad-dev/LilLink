@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env";
 import { redis } from "../redis/client";
-import { ErrorCode, sendError } from "../utils/response";
+import { BackendError, ErrorCode } from "../utils/response";
 
 type RateLimiterOptions = {
   windowSeconds?: number;
@@ -18,23 +18,18 @@ export function rateLimiter(options: RateLimiterOptions = {}) {
     const identifier = req.ip ?? "unknown";
     const key = `${keyPrefix}:${identifier}`;
 
-    try {
-      const current = await redis.incr(key);
+    const current = await redis.incr(key);
 
-      if (current === 1) {
-        await redis.expire(key, windowSeconds);
-      }
-
-      if (current > maxRequests) {
-        const ttl = await redis.ttl(key);
-        res.setHeader("Retry-After", ttl > 0 ? ttl : windowSeconds);
-        sendError(res, "Too many requests", ErrorCode.TOO_MANY_REQUESTS);
-        return;
-      }
-
-      next();
-    } catch (err) {
-      next(err);
+    if (current === 1) {
+      await redis.expire(key, windowSeconds);
     }
+
+    if (current > maxRequests) {
+      const ttl = await redis.ttl(key);
+      res.setHeader("Retry-After", ttl > 0 ? ttl : windowSeconds);
+      throw new BackendError({ code: ErrorCode.TOO_MANY_REQUESTS, message: "Too many requests" });
+    }
+
+    next();
   };
 }
