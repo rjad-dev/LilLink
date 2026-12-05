@@ -1,3 +1,7 @@
-// Drizzle table definitions go here as business logic is implemented.
-// Kept empty intentionally so drizzle-kit has a valid entrypoint to generate migrations from.
-export {};
+import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,11 +1,13 @@
 import express from "express";
 import { router } from "./routes";
+import { cors } from "./middleware/cors";
 import { rateLimiter } from "./middleware/rateLimiter";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 export function createServer() {
   const app = express();
 
+  app.use(cors);
   app.use(express.json());
   app.use(rateLimiter());
 

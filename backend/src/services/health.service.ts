@@ -6,22 +6,30 @@ export type HealthStatus = {
   checks: { database: boolean; redis: boolean };
 };
 
+const CHECK_TIMEOUT_MS = 2000;
+
+async function isUp(check: () => Promise<unknown>): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("Health check timed out")), CHECK_TIMEOUT_MS);
+  });
+
+  try {
+    await Promise.race([check(), deadline]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function getHealthStatus(): Promise<HealthStatus> {
-  const checks = { database: false, redis: false };
-
-  try {
-    await pool.query("SELECT 1");
-    checks.database = true;
-  } catch {
-    checks.database = false;
-  }
-
-  try {
-    await redis.ping();
-    checks.redis = true;
-  } catch {
-    checks.redis = false;
-  }
+  const [database, cache] = await Promise.all([
+    isUp(() => pool.query("SELECT 1")),
+    isUp(() => redis.ping()),
+  ]);
+  const checks = { database, redis: cache };
 
   const healthy = checks.database && checks.redis;
   return { status: healthy ? "ok" : "degraded", checks };
