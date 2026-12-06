@@ -1,5 +1,4 @@
 import type { CookieOptions, Request, Response } from "express";
-import { z } from "zod";
 import { env } from "../config/env";
 import { findUserById, redeemMagicLink, sendMagicLink } from "../services/auth.service";
 import {
@@ -9,10 +8,9 @@ import {
   REFRESH_TTL_SECONDS,
 } from "../services/token.service";
 import { readBearerToken } from "../utils/bearer";
+import { validated } from "../middleware/validate";
 import { BackendError, ErrorCode } from "../utils/response";
-
-const emailBody = z.object({ email: z.string().trim().toLowerCase().email() });
-const tokenBody = z.object({ token: z.string().min(1) });
+import { magicLinkSchema, verifySchema } from "../validators/auth.validator";
 
 const REFRESH_COOKIE = "refresh_token";
 const cookieOptions: CookieOptions = {
@@ -34,19 +32,17 @@ async function startSession({ res, user }: { res: Response; user: { id: string; 
   res.success({ message: "Logged in", data: { accessToken, user: { id: user.id, email: user.email } } });
 }
 
-export async function requestMagicLink(req: Request, res: Response) {
-  const body = emailBody.safeParse(req.body);
-  if (!body.success) throw new BackendError({ code: ErrorCode.BAD_REQUEST, message: "A valid email is required" });
+export async function requestMagicLink(_req: Request, res: Response) {
+  const { body } = validated<typeof magicLinkSchema>({ res });
 
-  await sendMagicLink({ email: body.data.email });
+  await sendMagicLink({ email: body.email });
   res.success({ message: "Check your email for a login link", data: null });
 }
 
-export async function verifyMagicLink(req: Request, res: Response) {
-  const body = tokenBody.safeParse(req.body);
-  if (!body.success) throw new BackendError({ code: ErrorCode.BAD_REQUEST, message: "Token is required" });
+export async function verifyMagicLink(_req: Request, res: Response) {
+  const { body } = validated<typeof verifySchema>({ res });
 
-  const user = await redeemMagicLink({ token: body.data.token });
+  const user = await redeemMagicLink({ token: body.token });
   if (!user) throw new BackendError({ code: ErrorCode.UNAUTHORIZED, message: "Invalid or expired link" });
   await startSession({ res, user });
 }

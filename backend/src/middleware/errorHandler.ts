@@ -9,6 +9,11 @@ export function notFoundHandler() {
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   let error = err;
 
+  // express.json() rejects a malformed body before it reaches validation.
+  if (err instanceof SyntaxError && "type" in err && err.type === "entity.parse.failed") {
+    error = new BackendError({ code: ErrorCode.BAD_REQUEST, message: "Request body is not valid JSON" });
+  }
+
   // Anything that is not an BackendError is unexpected: log it and keep its details private.
   if (!(error instanceof BackendError)) {
     const message = err instanceof Error ? err.message : "Internal server error";

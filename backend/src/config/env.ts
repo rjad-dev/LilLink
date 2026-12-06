@@ -15,6 +15,9 @@ const envSchema = z.object({
 
   APP_URL: z.string().url().default("http://localhost:5173"),
 
+  // Public address of this API; short links are built on it.
+  SHORT_URL_BASE: z.string().url().default("http://localhost:3000"),
+
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
   JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET must be at least 32 characters"),
 
