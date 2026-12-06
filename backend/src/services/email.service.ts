@@ -1,10 +1,8 @@
-import { env } from "../config/env";
+import { env, EMAIL_SEND_TIMEOUT_MS } from "../config/constants";
 
 const { EMAIL_SERVICE_URL, EMAIL_SERVICE_SECRET } = env;
 
 export const isEmailConfigured = Boolean(EMAIL_SERVICE_URL && EMAIL_SERVICE_SECRET);
-
-const SEND_TIMEOUT_MS = 10_000; // 10 seconds
 
 export async function sendMagicLinkEmail({
   to,
@@ -28,7 +26,7 @@ export async function sendMagicLinkEmail({
       text: `Log in to LilLink: ${link}\n\n${notice}`,
       html: `<p><a href="${link}">Log in to LilLink</a></p><p>${notice}</p>`,
     }),
-    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    signal: AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS),
   });
 
   if (!res.ok) {

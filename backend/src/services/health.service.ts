@@ -1,17 +1,16 @@
 import { pool } from "../db";
 import { redis } from "../redis/client";
+import { HEALTH_CHECK_TIMEOUT_MS } from "../config/constants";
 
 export type HealthStatus = {
   status: "ok" | "degraded";
   checks: { database: boolean; redis: boolean };
 };
 
-const CHECK_TIMEOUT_MS = 2000;
-
 async function isUp({ check }: { check: () => Promise<unknown> }): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error("Health check timed out")), CHECK_TIMEOUT_MS);
+    timer = setTimeout(() => reject(new Error("Health check timed out")), HEALTH_CHECK_TIMEOUT_MS);
   });
 
   try {

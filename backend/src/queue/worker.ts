@@ -1,22 +1,38 @@
-import { Worker } from "bullmq";
-import { queueConnection } from "./connection";
+import { Worker, type Job } from "bullmq";
+import { db } from "../db";
+import { clickEvents } from "../db/schema";
 import { logger } from "../utils/logger";
+import { type ClickEventJob } from "./clickEvents";
+import { queueConnection } from "./connection";
+import { CLICK_EVENTS_QUEUE, FOREIGN_KEY_VIOLATION } from "../config/constants";
 
-// Placeholder queue name; rename/split into real queues as background jobs are implemented.
-const QUEUE_NAME = "default";
+export async function processClickEvent({ job }: { job: Job<ClickEventJob> }) {
+  const event = job.data;
 
-export const defaultWorker = new Worker(
-  QUEUE_NAME,
-  async (job) => {
-    logger.info({ message: "Processing job", meta: { jobId: job.id, name: job.name } });
-  },
-  queueConnection
+  try {
+    await db
+      .insert(clickEvents)
+      .values({ ...event, clickedAt: new Date(event.clickedAt) })
+      .onConflictDoNothing({ target: clickEvents.eventId });
+  } catch (err) {
+    // The link was deleted after the click. Retrying cannot help, so drop the event.
+    if ((err as { code?: string }).code === FOREIGN_KEY_VIOLATION) {
+      logger.warn({ message: "Click dropped, link no longer exists", meta: { eventId: event.eventId } });
+      return;
+    }
+    throw err;
+  }
+}
+
+export const clickEventsWorker = new Worker<ClickEventJob>(
+  CLICK_EVENTS_QUEUE,
+  (job) => processClickEvent({ job }),
+  queueConnection,
 );
 
-defaultWorker.on("completed", (job) => {
-  logger.info({ message: "Job completed", meta: { jobId: job.id } });
-});
-
-defaultWorker.on("failed", (job, err) => {
-  logger.error({ message: "Job failed", meta: { jobId: job?.id, error: err.message } });
+clickEventsWorker.on("failed", (job, err) => {
+  logger.error({
+    message: "Click event failed",
+    meta: { eventId: job?.data.eventId, attempt: job?.attemptsMade, error: err.message },
+  });
 });

@@ -1,10 +1,7 @@
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
-import { env } from "../config/env";
+import { env, ACCESS_TTL_SECONDS, REFRESH_TTL_SECONDS } from "../config/constants";
 import { redis } from "../redis/client";
-
-export const ACCESS_TTL_SECONDS = 15 * 60;
-export const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 // Only refresh tokens listed in Redis are accepted, so they can be revoked.
 const refreshKey = ({ jti }: { jti: string }) => `refresh:${jti}`;

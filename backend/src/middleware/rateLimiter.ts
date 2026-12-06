@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import { env } from "../config/env";
+import { env } from "../config/constants";
 import { redis } from "../redis/client";
 import { BackendError, ErrorCode } from "../utils/response";
 

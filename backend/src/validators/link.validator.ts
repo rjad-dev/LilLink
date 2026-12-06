@@ -1,6 +1,5 @@
 import { z } from "zod";
-
-export const CODE_LENGTH = 7;
+import { CODE_LENGTH } from "../config/constants";
 
 export const createLinkSchema = {
   body: z.object({

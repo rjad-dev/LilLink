@@ -2,9 +2,7 @@ import type { Server } from "node:http";
 import { pool } from "../db";
 import { redis } from "../redis/client";
 import { logger } from "./logger";
-
-// Must stay below the 5s that tsx watch waits before force-killing.
-const SHUTDOWN_TIMEOUT_MS = 3000;
+import { SHUTDOWN_TIMEOUT_MS } from "../config/constants";
 
 export function registerShutdownHandler({ server }: { server: Server }) {
   let shuttingDown = false;

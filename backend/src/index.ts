@@ -1,4 +1,4 @@
-import { env } from "./config/env";
+import { env } from "./config/constants";
 import { createServer } from "./server";
 import { logDependencyStatus } from "./utils/startup";
 import { logger } from "./utils/logger";

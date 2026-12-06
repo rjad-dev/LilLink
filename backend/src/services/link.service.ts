@@ -1,20 +1,27 @@
-import { randomInt } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
-import { env } from "../config/env";
+import { randomInt, randomUUID } from "node:crypto";
+import type { Request } from "express";
+import { and, count, countDistinct, desc, eq, gte, sql, type SQL } from "drizzle-orm";
+import {
+  ANALYTICS_DAYS,
+  ANALYTICS_TOP_ITEMS,
+  CODE_ALPHABET,
+  CODE_LENGTH,
+  DAY_MS,
+  env,
+  LINK_CACHE_TTL_SECONDS,
+  LINK_MISSING_MARKER,
+  LINK_MISSING_TTL_SECONDS,
+  MAX_CODE_ATTEMPTS,
+  MAX_LISTED_LINKS,
+} from "../config/constants";
 import { db } from "../db";
-import { links } from "../db/schema";
+import { clickEvents, links } from "../db/schema";
+import { enqueueClickEvent } from "../queue/clickEvents";
 import { redis } from "../redis/client";
+import { logger } from "../utils/logger";
 import { BackendError, ErrorCode } from "../utils/response";
-import { CODE_LENGTH } from "../validators/link.validator";
-
-const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-const MAX_CODE_ATTEMPTS = 5;
-const MAX_LISTED_LINKS = 100;
-
-const CACHE_TTL_SECONDS = 24 * 60 * 60;
-// Unknown codes are cached briefly so guessing codes does not hit Postgres every time.
-const MISSING_TTL_SECONDS = 60;
-const MISSING = "";
+import { extractClickMetadata } from "../utils/ua-parser";
+import { getCountry, getVisitorHash } from "../utils/visitor";
 
 const cacheKey = ({ code }: { code: string }) => `link:${code}`;
 
@@ -29,7 +36,7 @@ const toLink = (link: typeof links.$inferSelect) => ({
 });
 
 function generateCode() {
-  return Array.from({ length: CODE_LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+  return Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
 }
 
 // Returns the normalized URL, or throws a 400 for anything we do not want to shorten.
@@ -59,9 +66,8 @@ export async function createLink({ userId, url }: { userId: string; url: string 
       .values({ code, targetUrl, userId })
       .onConflictDoNothing({ target: links.code })
       .returning();
-    if (!link) continue; // the code is taken, try another
+    if (!link) continue;
 
-    // Drop a cached "missing" answer for a code that now exists.
     await redis.del(cacheKey({ code }));
     return toLink(link);
   }
@@ -89,17 +95,102 @@ export async function deleteLink({ userId, id }: { userId: string; id: string })
   await redis.del(cacheKey({ code: link.code }));
 }
 
-// Redis first, then Postgres. Returns null when the code does not exist.
-export async function resolveCode({ code }: { code: string }) {
-  const cached = await redis.get(cacheKey({ code }));
-  if (cached !== null) return cached === MISSING ? null : cached;
+type ResolvedLink = { id: string; targetUrl: string };
 
-  const [link] = await db.select({ targetUrl: links.targetUrl }).from(links).where(eq(links.code, code));
+export async function resolveCode({ code }: { code: string }): Promise<ResolvedLink | null> {
+  const cached = await redis.get(cacheKey({ code }));
+  if (cached === LINK_MISSING_MARKER) return null;
+  if (cached !== null) {
+    try {
+      return JSON.parse(cached) as ResolvedLink;
+    } catch {
+    }
+  }
+
+  const [link] = await db
+    .select({ id: links.id, targetUrl: links.targetUrl })
+    .from(links)
+    .where(eq(links.code, code));
   if (!link) {
-    await redis.set(cacheKey({ code }), MISSING, "EX", MISSING_TTL_SECONDS);
+    await redis.set(cacheKey({ code }), LINK_MISSING_MARKER, "EX", LINK_MISSING_TTL_SECONDS);
     return null;
   }
 
-  await redis.set(cacheKey({ code }), link.targetUrl, "EX", CACHE_TTL_SECONDS);
+  await redis.set(cacheKey({ code }), JSON.stringify(link), "EX", LINK_CACHE_TTL_SECONDS);
+  return link;
+}
+
+export async function redirectLink({ code, req }: { code: string; req: Request }) {
+  const link = await resolveCode({ code });
+  if (!link) return null;
+
+  const metadata = extractClickMetadata({ req });
+  const event = {
+    eventId: randomUUID(),
+    urlId: link.id,
+    visitorHash: getVisitorHash({ req }),
+    referrer: metadata.referrer,
+    country: getCountry({ req }),
+    deviceType: metadata.deviceType,
+    browser: metadata.browser,
+    operatingSystem: metadata.operatingSystem,
+    clickedAt: new Date().toISOString(),
+  };
+
+  // The visitor must never wait for, or be blocked by, click tracking.
+  enqueueClickEvent({ event }).catch((err: Error) =>
+    logger.error({ message: "Could not queue click", meta: { eventId: event.eventId, error: err.message } }),
+  );
+
   return link.targetUrl;
+}
+
+export async function getLinkAnalytics({ userId, id }: { userId: string; id: string }) {
+  const [link] = await db
+    .select({ id: links.id })
+    .from(links)
+    .where(and(eq(links.id, id), eq(links.userId, userId)));
+  if (!link) throw new BackendError({ code: ErrorCode.NOT_FOUND, message: "Link not found" });
+
+  const since = new Date(Date.now() - ANALYTICS_DAYS * DAY_MS);
+  const inWindow = and(eq(clickEvents.urlId, id), gte(clickEvents.clickedAt, since));
+
+  const topBy = async (expression: SQL<string>) => {
+    const label = expression.as("label");
+    const clicks = count().as("clicks");
+    return db
+      .select({ label, clicks })
+      .from(clickEvents)
+      .where(inWindow)
+      .groupBy(label)
+      .orderBy(desc(clicks))
+      .limit(ANALYTICS_TOP_ITEMS);
+  };
+
+  const day = sql<string>`to_char(${clickEvents.clickedAt} at time zone 'UTC', 'YYYY-MM-DD')`.as("day");
+  const [[totals], perDay, countries, browsers, operatingSystems, devices, referrers] = await Promise.all([
+    db
+      .select({ clicks: count(), visitors: countDistinct(clickEvents.visitorHash) })
+      .from(clickEvents)
+      .where(inWindow),
+    db.select({ day, clicks: count() }).from(clickEvents).where(inWindow).groupBy(day),
+    topBy(sql<string>`coalesce(${clickEvents.country}, 'Unknown')`),
+    topBy(sql<string>`${clickEvents.browser}`),
+    topBy(sql<string>`${clickEvents.operatingSystem}`),
+    topBy(sql<string>`${clickEvents.deviceType}`),
+    topBy(sql<string>`coalesce(substring(${clickEvents.referrer} from '^https?://([^/?#]+)'), 'Direct')`),
+  ]);
+
+  const clicksByDay = new Map(perDay.map((row) => [row.day, row.clicks]));
+  const daily = Array.from({ length: ANALYTICS_DAYS }, (_, index) => {
+    const date = new Date(Date.now() - (ANALYTICS_DAYS - 1 - index) * DAY_MS).toISOString().slice(0, 10);
+    return { date, clicks: clicksByDay.get(date) ?? 0 };
+  });
+
+  return {
+    days: ANALYTICS_DAYS,
+    totals,
+    daily,
+    breakdowns: { countries, browsers, operatingSystems, devices, referrers },
+  };
 }

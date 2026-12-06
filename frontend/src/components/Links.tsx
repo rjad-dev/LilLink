@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createLink, deleteLink, listLinks, type Link } from '../api/links'
-import { input, primaryButton, secondaryButton } from '../ui'
+import Analytics from './Analytics'
+import { CheckIcon, CopyIcon, DeleteIcon, OpenIcon, StatsIcon } from './icons'
+import { iconButton, input, primaryButton } from '../ui'
 
 
 export default function Links() {
@@ -9,6 +11,7 @@ export default function Links() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const [copied, setCopied] = useState<string | null>(null)
+  const [statsFor, setStatsFor] = useState<string | null>(null)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -41,6 +44,7 @@ export default function Links() {
   const remove = (id: string) =>
     run(async () => {
       await deleteLink(id)
+      setStatsFor((current) => (current === id ? null : current))
       setLinks((current) => current.filter((link) => link.id !== id))
     })
 
@@ -83,31 +87,64 @@ export default function Links() {
           {links.map((link) => (
             <li
               key={link.id}
-              className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-slate-300"
+              className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-slate-300"
             >
-              <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <div className="mr-2 min-w-0 flex-1">
+                  <a
+                    href={link.shortUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block truncate font-medium text-slate-900 underline hover:text-slate-600"
+                  >
+                    {link.shortUrl}
+                  </a>
+                  <p className="truncate text-sm text-slate-500" title={link.targetUrl}>
+                    {link.targetUrl}
+                  </p>
+                </div>
+                <button
+                  className={`${iconButton} ${statsFor === link.id ? 'bg-slate-100' : ''}`}
+                  aria-label="Stats"
+                  title="Stats"
+                  aria-expanded={statsFor === link.id}
+                  onClick={() => setStatsFor(statsFor === link.id ? null : link.id)}
+                >
+                  <StatsIcon />
+                </button>
+                <button
+                  className={iconButton}
+                  aria-label={copied === link.id ? 'Copied' : 'Copy short link'}
+                  title={copied === link.id ? 'Copied' : 'Copy short link'}
+                  onClick={() => copy(link)}
+                >
+                  {copied === link.id ? <CheckIcon /> : <CopyIcon />}
+                </button>
                 <a
+                  className={iconButton}
                   href={link.shortUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="block truncate font-medium text-slate-900 underline hover:text-slate-600"
+                  aria-label="Open short link"
+                  title="Open short link"
                 >
-                  {link.shortUrl}
+                  <OpenIcon />
                 </a>
-                <p className="truncate text-sm text-slate-500" title={link.targetUrl}>
-                  {link.targetUrl}
-                </p>
+                <button
+                  className={`${iconButton} hover:border-red-300 hover:bg-red-50 hover:text-red-700`}
+                  aria-label="Delete"
+                  title="Delete"
+                  disabled={busy}
+                  onClick={() => remove(link.id)}
+                >
+                  <DeleteIcon />
+                </button>
               </div>
-              <button className={`${secondaryButton} w-16`} onClick={() => copy(link)}>
-                {copied === link.id ? 'Copied' : 'Copy'}
-              </button>
-              <button
-                className={`${secondaryButton} hover:border-red-300 hover:bg-red-50 hover:text-red-700`}
-                disabled={busy}
-                onClick={() => remove(link.id)}
-              >
-                Delete
-              </button>
+              {statsFor === link.id && (
+                <div className="mt-3 border-t border-slate-100 pt-3">
+                  <Analytics linkId={link.id} />
+                </div>
+              )}
             </li>
           ))}
           {busy && links.length === 0 && <li className="py-6 text-center text-sm text-slate-500">Loading…</li>}

@@ -1,13 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { env } from "../config/env";
+import { env, MAGIC_LINK_TTL_SECONDS } from "../config/constants";
 import { db } from "../db";
 import { users } from "../db/schema";
 import { redis } from "../redis/client";
 import { logger } from "../utils/logger";
 import { isEmailConfigured, sendMagicLinkEmail } from "./email.service";
-
-const MAGIC_LINK_TTL_SECONDS = 15 * 60;
 
 const magicKey = ({ token }: { token: string }) => `magic-link:${createHash("sha256").update(token).digest("hex")}`;
 
