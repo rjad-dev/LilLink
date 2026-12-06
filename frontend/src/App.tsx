@@ -1,17 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import Links from './components/Links'
+import { input, primaryButton, secondaryButton } from './ui'
 import { logout, onSessionEnd, refreshSession, requestMagicLink, verifyMagicLink, type User } from './api/auth'
 
 const linkToken =
   window.location.pathname === '/auth/verify' ? new URLSearchParams(window.location.search).get('token') : null
-
-const button = 'rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50'
 
 function App() {
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState(linkToken)
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(!linkToken)
+  const [busy, setBusy] = useState(false)
+  const [restoring, setRestoring] = useState(!linkToken)
 
   useEffect(() => onSessionEnd(() => setUser(null)), [])
 
@@ -21,7 +22,7 @@ function App() {
     refreshSession()
       .then((session) => setUser(session.user))
       .catch(() => {})
-      .finally(() => setBusy(false))
+      .finally(() => setRestoring(false))
   }, [])
 
   async function run(action: () => Promise<void>) {
@@ -66,38 +67,70 @@ function App() {
     })
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50">
-      <h1 className="text-3xl font-semibold text-slate-800">LilLink</h1>
+    <div className="min-h-screen bg-slate-50 text-slate-800">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
+          <h1 className="text-lg font-semibold tracking-tight">LilLink</h1>
+          {user && (
+            <div className="flex items-center gap-3">
+              <span className="hidden text-sm text-slate-500 sm:inline">{user.email}</span>
+              <button className={secondaryButton} disabled={busy} onClick={signOut}>
+                Log out
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
 
-      {user ? (
-        <>
-          <p>Signed in as {user.email}</p>
-          <button className={button} disabled={busy} onClick={signOut}>
-            Log out
-          </button>
-        </>
-      ) : token ? (
-        <button className={button} disabled={busy} onClick={confirm}>
-          Confirm login
-        </button>
-      ) : (
-        <form className="flex gap-2" onSubmit={submit}>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="rounded border border-slate-300 px-3 py-2"
-          />
-          <button className={button} disabled={busy}>
-            Send magic link
-          </button>
-        </form>
-      )}
+      <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-10">
+        {user ? (
+          <Links />
+        ) : token ? (
+          <Card title="Confirm your login" text="Click below to finish signing in.">
+            <button className={primaryButton} disabled={busy} onClick={confirm}>
+              Confirm login
+            </button>
+          </Card>
+        ) : restoring ? (
+          <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
+        ) : (
+          <Card title="Sign in" text="No password needed. We'll email you a link that signs you in.">
+            <form className="flex flex-col gap-3 sm:flex-row" onSubmit={submit}>
+              <input
+                type="email"
+                required
+                autoFocus
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className={input}
+              />
+              <button className={`${primaryButton} shrink-0`} disabled={busy}>
+                {busy ? 'Sending…' : 'Send magic link'}
+              </button>
+            </form>
+          </Card>
+        )}
 
-      {message && <p role="status">{message}</p>}
+        {message && (
+          <p role="status" className="rounded-lg bg-slate-100 px-3 py-2 text-center text-sm text-slate-700">
+            {message}
+          </p>
+        )}
+      </main>
     </div>
+  )
+}
+
+function Card({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div>
+        <h2 className="text-xl font-semibold">{title}</h2>
+        <p className="mt-1 text-sm text-slate-500">{text}</p>
+      </div>
+      {children}
+    </section>
   )
 }
 

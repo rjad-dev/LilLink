@@ -126,3 +126,25 @@ test('logout waits for a pending refresh', async () => {
   await session.requestMagicLink(user.email)
   assert.equal(calls.at(-1)?.authorization, undefined)
 })
+
+test('request returns the data and strips the field prefix from errors', async () => {
+  const { session } = await setup(({ url }) =>
+    url === '/links'
+      ? Response.json({ success: true, data: { links: [] }, error: null })
+      : Response.json({ success: false, data: null, error: { message: 'body.url: A URL is required' } }, { status: 400 }),
+  )
+  assert.deepEqual(await session.request('/links'), { links: [] })
+  await assert.rejects(session.request('/nope', { method: 'POST', body: {} }), { message: 'A URL is required' })
+})
+
+test('request refreshes after a 401 like authFetch', async () => {
+  const { session, count } = await setup(({ url, authorization }) =>
+    url === '/auth/refresh'
+      ? ok()
+      : authorization === 'Bearer new'
+        ? Response.json({ success: true, data: 'done', error: null })
+        : fail(401),
+  )
+  assert.equal(await session.request('/links'), 'done')
+  assert.equal(count('/auth/refresh'), 1)
+})

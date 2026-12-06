@@ -25,6 +25,14 @@ export function createSession(deps: { apiUrl: string; fetch: typeof fetch; lock:
     return deps.fetch(`${deps.apiUrl}${path}`, { ...init, headers, credentials: 'include' })
   }
 
+  // Returns the data of a successful API response and throws an ApiError otherwise.
+  async function unwrap<T>(res: Response): Promise<T> {
+    const json = await res.json()
+    // The API names the invalid field ("body.url: ..."), which users do not need to see.
+    if (!json.success) throw new ApiError(json.error.message.replace(/^(body|query|params)\.[\w.]+: /, ''), res.status)
+    return json.data
+  }
+
   // For the auth routes. These never trigger a refresh.
   async function post<T>(path: string, body: unknown = {}): Promise<T> {
     const res = await send(`/auth${path}`, {
@@ -32,9 +40,7 @@ export function createSession(deps: { apiUrl: string; fetch: typeof fetch; lock:
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-    const json = await res.json()
-    if (!json.success) throw new ApiError(json.error.message, res.status)
-    return json.data
+    return unwrap<T>(res)
   }
 
   function keepToken(session: Session) {
@@ -57,6 +63,17 @@ export function createSession(deps: { apiUrl: string; fetch: typeof fetch; lock:
     return pending
   }
 
+  // For protected routes: on a 401, refreshes the session and retries once.
+  async function authFetch(path: string, init?: RequestInit) {
+    const sentToken = accessToken
+    const res = await send(path, init)
+    if (res.status !== 401) return res
+
+    // Another request may have refreshed while this one was in flight.
+    if (accessToken === sentToken) await refreshSession()
+    return send(path, init)
+  }
+
   return {
     requestMagicLink: (email: string) => post('/magic-link', { email }),
     verifyMagicLink: (token: string) => post<Session>('/verify', { token }).then(keepToken),
@@ -69,15 +86,15 @@ export function createSession(deps: { apiUrl: string; fetch: typeof fetch; lock:
         accessToken = null
       }),
 
-    // For protected routes: on a 401, refreshes the session and retries once.
-    async authFetch(path: string, init?: RequestInit) {
-      const sentToken = accessToken
-      const res = await send(path, init)
-      if (res.status !== 401) return res
+    authFetch,
 
-      // Another request may have refreshed while this one was in flight.
-      if (accessToken === sentToken) await refreshSession()
-      return send(path, init)
+    // authFetch for JSON routes: returns the response data, or throws the API's error message.
+    async request<T>(path: string, { method = 'GET', body }: { method?: string; body?: unknown } = {}) {
+      const res = await authFetch(path, {
+        method,
+        ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      })
+      return unwrap<T>(res)
     },
 
     onSessionEnd(listener: () => void) {
